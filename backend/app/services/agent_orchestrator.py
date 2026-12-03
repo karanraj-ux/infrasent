@@ -547,28 +547,19 @@ class AgentOrchestrator:
                 db.add(comp)
                 db.flush()
 
-                # Download real photo(s) from kamartod.in locally
+                # Link direct kamartod.in photo URLs (persistent across cloud restarts)
                 photos = detail.get("photos") or []
-                for idx_p, ph in enumerate(photos[:2]):
+                for ph in photos[:2]:
                     p_url = ph.get("url")
                     if p_url:
                         full_p_url = f"https://kamartod.in{p_url}" if p_url.startswith("/") else p_url
-                        try:
-                            img_r = await client.get(full_p_url, headers={"User-Agent": "InfraSent/2.0"})
-                            if img_r.status_code == 200 and len(img_r.content) > 3000:
-                                fname = f"kamartod_{kid}_{idx_p}_{uuid.uuid4().hex[:6]}.jpg"
-                                fpath = os.path.join(settings.UPLOAD_DIR, fname)
-                                with open(fpath, "wb") as f_out:
-                                    f_out.write(img_r.content)
-                                db.add(ComplaintMedia(
-                                    complaint_id=comp.id,
-                                    media_type="image",
-                                    file_path=fpath,
-                                    file_url=f"/uploads/{fname}",
-                                    is_resolution_proof=False
-                                ))
-                        except Exception:
-                            pass
+                        db.add(ComplaintMedia(
+                            complaint_id=comp.id,
+                            media_type="image",
+                            file_path=full_p_url,
+                            file_url=full_p_url,
+                            is_resolution_proof=False
+                        ))
 
                 ingested.append({"id": comp.id, "external_sync_id": ext_id, "title": comp.title, "address": comp.address, "photos": len(photos)})
 

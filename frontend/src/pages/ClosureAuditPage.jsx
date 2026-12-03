@@ -486,6 +486,23 @@ export const ClosureAuditPage = () => {
                   <h2 className="text-lg font-bold text-slate-900 dark:text-white mt-1">
                     {selectedComp.title}
                   </h2>
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed max-w-2xl">
+                    {selectedComp.description}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] text-slate-400">
+                    <span>Severity: <b className="text-amber-400">{selectedComp.severity}</b></span>
+                    <span>Upvotes: <b className="text-white">{selectedComp.upvote_count}</b></span>
+                    <span>GPS: <b className="font-mono text-slate-300">{selectedComp.latitude?.toFixed(4)}, {selectedComp.longitude?.toFixed(4)}</b></span>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${selectedComp.latitude},${selectedComp.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cyan-400 hover:underline font-semibold inline-flex items-center space-x-1"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Open Site on Map</span>
+                    </a>
+                  </div>
                 </div>
 
                 {/* Interactive Mode Selector + Custom Upload */}
