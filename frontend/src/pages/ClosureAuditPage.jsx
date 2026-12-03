@@ -16,7 +16,7 @@ import {
   Activity,
   Clock
 } from 'lucide-react';
-import { complaintsAPI, agentsAPI } from '../services/api';
+import { complaintsAPI, agentsAPI, resolveBackendUrl } from '../services/api';
 
 export const ClosureAuditPage = () => {
   const [complaints, setComplaints] = useState([]);
@@ -54,7 +54,7 @@ export const ClosureAuditPage = () => {
 
   useEffect(() => {
     loadAll();
-    const es = new EventSource('/api/agents/stream');
+    const es = new EventSource(resolveBackendUrl('/api/agents/stream'));
     es.onmessage = (e) => {
       try {
         const evt = JSON.parse(e.data);
@@ -244,7 +244,7 @@ export const ClosureAuditPage = () => {
         {/* Action Buttons: Legacy Portal Trap + Existing Ticket Audit + Zero-API Dispatch */}
         <div className="flex flex-wrap items-center gap-2.5">
           <a
-            href="/mock-gov-portal/bbmp-sahaaya"
+            href={resolveBackendUrl('/mock-gov-portal/bbmp-sahaaya')}
             target="_blank"
             rel="noreferrer"
             className="flex items-center space-x-1.5 px-3.5 py-2.5 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 text-xs font-bold border border-rose-500/30 transition-all"
@@ -575,7 +575,7 @@ export const ClosureAuditPage = () => {
                     ) : selectedComp.media?.length > 0 ? (
                       <>
                         <img
-                          src={selectedComp.media[0].file_url}
+                          src={resolveBackendUrl(selectedComp.media[0].file_url)}
                           alt="Before"
                           className="w-full h-full object-cover"
                         />
@@ -612,12 +612,12 @@ export const ClosureAuditPage = () => {
                         testMode === 'custom' && customPreview
                           ? customPreview
                           : auditResult?.after_photo_url
-                          ? auditResult.after_photo_url
+                          ? resolveBackendUrl(auditResult.after_photo_url)
                           : testMode === 'fake'
-                          ? '/uploads/civic_evidence/streetlight_fixed.jpg'
+                          ? resolveBackendUrl('/uploads/civic_evidence/streetlight_fixed.jpg')
                           : selectedComp.category === 'Broken streetlights'
-                          ? '/uploads/civic_evidence/streetlight_fixed.jpg'
-                          : '/uploads/civic_evidence/potholes_fixed.jpg'
+                          ? resolveBackendUrl('/uploads/civic_evidence/streetlight_fixed.jpg')
+                          : resolveBackendUrl('/uploads/civic_evidence/potholes_fixed.jpg')
                       }
                       alt="After"
                       className="w-full h-full object-cover"
@@ -726,7 +726,7 @@ export const ClosureAuditPage = () => {
                         Live OpenCV RANSAC Keypoint Alignment &amp; Masked Defect ROI Proof
                       </div>
                       <img
-                        src={auditResult.audit_result.audit_viz_url}
+                        src={resolveBackendUrl(auditResult.audit_result.audit_viz_url)}
                         alt="OpenCV RANSAC Keypoint Alignment Proof"
                         className="w-full rounded-xl border border-white/15 shadow-md"
                       />

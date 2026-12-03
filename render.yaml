@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: infrasent-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 8000
+      - key: BACKEND_CORS_ORIGINS
+        value: '["https://infrasent.vercel.app","https://infrasent-karanraj-ux.vercel.app","http://localhost:5173"]'

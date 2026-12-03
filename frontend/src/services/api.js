@@ -1,6 +1,14 @@
 import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+export const BACKEND_ORIGIN = API_BASE_URL.startsWith('http')
+  ? API_BASE_URL.replace(/\/api\/?$/, '')
+  : '';
+export const resolveBackendUrl = (path) => {
+  if (!path) return path;
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:')) return path;
+  return `${BACKEND_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`;
+};
 
 const api = axios.create({
   baseURL: API_BASE_URL,
