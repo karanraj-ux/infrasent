@@ -77,10 +77,15 @@ export const ClosureAuditPage = () => {
 
   const loadComplaints = async () => {
     try {
-      const data = await complaintsAPI.list({ limit: 15 });
-      setComplaints(data);
-      if (data.length > 0 && !selectedComp) {
-        setSelectedComp(data[0]);
+      const data = await complaintsAPI.list({ limit: 50 });
+      const sorted = [...data].sort((a, b) => {
+        const aLive = a.external_sync_id?.startsWith('KAMARTOD') ? 1 : 0;
+        const bLive = b.external_sync_id?.startsWith('KAMARTOD') ? 1 : 0;
+        return bLive - aLive;
+      });
+      setComplaints(sorted);
+      if (sorted.length > 0 && !selectedComp) {
+        setSelectedComp(sorted[0]);
       }
     } catch (err) {
       console.error(err);

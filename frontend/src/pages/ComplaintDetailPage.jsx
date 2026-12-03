@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { complaintsAPI } from '../services/api';
+import { complaintsAPI, resolveBackendUrl } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
 import { SeverityBadge } from '../components/SeverityBadge';
 import { AIAnalysisModal } from '../components/AIAnalysisModal';
@@ -176,7 +176,7 @@ export const ComplaintDetailPage = () => {
                 <div className="aspect-video rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center">
                   {complaint.media?.[0]?.file_url ? (
                     <img
-                      src={complaint.media[0].file_url}
+                      src={resolveBackendUrl(complaint.media[0].file_url)}
                       alt="Reported"
                       className="w-full h-full object-cover"
                       onError={(e) => {
@@ -199,7 +199,7 @@ export const ComplaintDetailPage = () => {
                 <div className="aspect-video rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center">
                   {complaint.completion_photo_url ? (
                     <img
-                      src={complaint.completion_photo_url}
+                      src={resolveBackendUrl(complaint.completion_photo_url)}
                       alt="Completed Repair"
                       className="w-full h-full object-cover"
                     />
