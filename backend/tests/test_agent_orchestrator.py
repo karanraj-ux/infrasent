@@ -41,19 +41,38 @@ def test_agent_orchestrator_end_to_end():
         sw = r_sweep.json()
         assert sw["tickets_checked"] >= 1
 
-        # 4. Run Real OpenCV Closure Audit (real, ambiguous, fake)
-        for mode, expected_tier in [("real", 1), ("fake", 3)]:
-            r_aud = client.post(
-                f"/api/complaints/{comp_id}/audit-closure",
-                data={"test_mode": mode},
-            )
-            assert r_aud.status_code == 200
-            aud = r_aud.json()["audit_result"]
-            assert aud["tier"] == expected_tier, f"Mode {mode} got tier {aud['tier']} ({aud['background_match_score']}%)"
-            assert aud["audit_viz_url"] is not None
-            assert aud["audit_viz_url"].startswith("/uploads/audit_viz_")
-            if mode == "real":
-                assert aud["homography_aligned"] is True
+        # 4. Run Real OpenCV Closure Audit (fake cross-site -> Tier 3, and same-site -> Tier 1)
+        r_fake = client.post(
+            f"/api/complaints/{comp_id}/audit-closure",
+            data={"test_mode": "fake"},
+        )
+        assert r_fake.status_code == 200
+        aud_fake = r_fake.json()["audit_result"]
+        assert aud_fake["tier"] == 3
+        assert aud_fake["audit_viz_url"] is not None
+
+        # Test same-site repair alignment with real road image + central patch
+        import cv2, io
+        base_img = cv2.imread(os.path.join(os.path.dirname(__file__), "..", "uploads", "civic_evidence", "potholes.jpg"))
+        assert base_img is not None
+        h_i, w_i = base_img.shape[:2]
+        repaired_img = base_img.copy()
+        repaired_img[int(h_i * 0.4):int(h_i * 0.78), int(w_i * 0.28):int(w_i * 0.72)] = 45
+        _, b_buf = cv2.imencode(".jpg", base_img)
+        _, a_buf = cv2.imencode(".jpg", repaired_img)
+        r_real = client.post(
+            f"/api/complaints/{comp_id}/audit-closure",
+            data={"test_mode": "custom"},
+            files={
+                "before_photo": ("before.jpg", io.BytesIO(b_buf.tobytes()), "image/jpeg"),
+                "proof_photo": ("after.jpg", io.BytesIO(a_buf.tobytes()), "image/jpeg"),
+            },
+        )
+        assert r_real.status_code == 200
+        aud_real = r_real.json()["audit_result"]
+        assert aud_real["tier"] == 1
+        assert aud_real["homography_aligned"] is True
+        assert aud_real["audit_viz_url"].startswith("/uploads/audit_viz_")
 
         # 5. Two-Way Legacy Portal Contractor Fraud Trap
         r_trap = client.post(
