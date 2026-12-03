@@ -248,9 +248,69 @@ class AIEngine:
                 }
             }
 
-        # 4. REAL OPENCV ROAD-SURFACE, SATURATION & EDGE-DENSITY ENGINE
-        # Replaces filename heuristics: works on live camera captures (capture.jpg)
-        import cv2
+        # 4. REAL VISION-LLM (GEMINI / OPENROUTER) + STRICT OPENCV FALLBACK
+        import cv2, json, base64, httpx
+
+        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+        openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+        if gemini_key or openrouter_key:
+            try:
+                with open(image_path, "rb") as f_img:
+                    b64_img = base64.b64encode(f_img.read()).decode("utf-8")
+                prompt = (
+                    "You are an autonomous civic road-infrastructure audit agent. "
+                    "Inspect this image strictly. Return ONLY valid JSON with keys: "
+                    "is_valid_civic (boolean), category (one of: Potholes, Garbage, Water leakage, "
+                    "Broken streetlights, Drainage blockage, Illegal dumping, Fallen trees, Traffic signal malfunction, "
+                    "Flooding, Non-Civic), confidence (0.0-1.0), reason (short sentence). "
+                    "Set is_valid_civic=false if the photo shows an indoor room, floor tiles, furniture, "
+                    "snack wrappers (e.g. Kurkure/chips/biscuits), selfies, pets, or a computer/phone screen."
+                )
+                vlm_text = ""
+                if gemini_key:
+                    g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}"
+                    g_body = {"contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64_img}}]}]}
+                    gr = httpx.post(g_url, json=g_body, timeout=10.0)
+                    if gr.status_code == 200:
+                        vlm_text = gr.json()["candidates"][0]["content"]["parts"][0]["text"]
+                elif openrouter_key:
+                    or_url = "https://openrouter.ai/api/v1/chat/completions"
+                    or_body = {
+                        "model": "google/gemini-2.0-flash-001",
+                        "messages": [{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}}]}]
+                    }
+                    orr = httpx.post(or_url, json=or_body, headers={"Authorization": f"Bearer {openrouter_key}"}, timeout=12.0)
+                    if orr.status_code == 200:
+                        vlm_text = orr.json()["choices"][0]["message"]["content"]
+
+                if "{" in vlm_text:
+                    parsed = json.loads(vlm_text[vlm_text.find("{"):vlm_text.rfind("}") + 1])
+                    is_ok = bool(parsed.get("is_valid_civic", False))
+                    cat = parsed.get("category") or "Non-Civic"
+                    conf_v = float(parsed.get("confidence", 0.9))
+                    reason = parsed.get("reason", "Vision AI inspection completed.")
+                    if not is_ok:
+                        return {
+                            "is_valid_civic": False,
+                            "guardrail_status": "REJECTED_NON_CIVIC",
+                            "guardrail_warning": f"Vision AI Rejected: {reason}",
+                            "detected_category": f"Non-Civic / {cat}",
+                            "confidence": round(1.0 - conf_v if conf_v > 0.5 else conf_v, 2),
+                            "detected_objects": [{"label": "non_civic_scene", "confidence": conf_v, "box": [0.15, 0.15, 0.85, 0.85]}],
+                            "image_properties": {"is_outdoor_infrastructure": False}
+                        }
+                    return {
+                        "is_valid_civic": True,
+                        "guardrail_status": "VERIFIED_CIVIC",
+                        "guardrail_warning": None,
+                        "detected_category": cat if cat in CATEGORIES else "Potholes",
+                        "confidence": round(conf_v, 2),
+                        "detected_objects": [{"label": cat.lower().replace(" ", "_"), "confidence": conf_v, "box": [0.2, 0.2, 0.8, 0.8]}],
+                        "image_properties": {"is_outdoor_infrastructure": True}
+                    }
+            except Exception as e:
+                print(f"[InfraSent] Vision-LLM fallback to OpenCV: {e}")
+
         img_bgr = cv2.imread(image_path)
         if img_bgr is None:
             return {
@@ -263,7 +323,17 @@ class AIEngine:
                 "image_properties": {"is_outdoor_infrastructure": False}
             }
 
-        resized = cv2.resize(img_bgr, (640, 480))
+        # Strip black letterbox borders from vertical phone captures before analysis
+        gray_full = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+        non_black = np.argwhere(gray_full > 20)
+        if len(non_black) > 100:
+            y0, x0 = non_black.min(axis=0)
+            y1, x1 = non_black.max(axis=0) + 1
+            img_cropped = img_bgr[y0:y1, x0:x1]
+        else:
+            img_cropped = img_bgr
+
+        resized = cv2.resize(img_cropped, (640, 480))
         gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
         hsv = cv2.cvtColor(resized, cv2.COLOR_BGR2HSV)
         sat = hsv[:, :, 1]
@@ -272,9 +342,12 @@ class AIEngine:
         sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
         edges = cv2.Canny(gray, 60, 160)
         edge_density = float(np.mean(edges > 0))
-        high_sat_ratio = float(np.mean(sat > 110))
-        road_gray_ratio = float(np.mean((sat < 75) & (val > 30) & (val < 215)))
-        dark_ratio = float(np.mean(val < 55))
+        high_sat_ratio = float(np.mean(sat > 105))
+        road_gray_ratio = float(np.mean((sat < 55) & (val > 35) & (val < 185)))
+
+        # Warm indoor wall/tile floor detector (beige/cream/yellowish indoor surfaces)
+        b_ch, g_ch, r_ch = cv2.split(resized)
+        warm_indoor_ratio = float(np.mean((r_ch.astype(np.int16) - b_ch.astype(np.int16) > 12) & (val > 120) & (sat < 85)))
 
         cv_metrics = {
             "width": width,
@@ -282,11 +355,11 @@ class AIEngine:
             "sharpness_laplacian": round(sharpness, 1),
             "road_surface_pct": round(road_gray_ratio * 100, 1),
             "high_saturation_pct": round(high_sat_ratio * 100, 1),
+            "warm_indoor_pct": round(warm_indoor_ratio * 100, 1),
             "edge_density_pct": round(edge_density * 100, 2),
             "is_outdoor_infrastructure": False
         }
 
-        # Reject blurry / covered frames
         if sharpness < 28.0:
             return {
                 "is_valid_civic": False,
@@ -298,29 +371,25 @@ class AIEngine:
                 "image_properties": cv_metrics
             }
 
-        # Reject colorful indoor objects / snack wrappers (e.g. Kurkure/biscuit packets)
-        if high_sat_ratio > 0.34 or road_gray_ratio < 0.24:
+        if high_sat_ratio > 0.28 or warm_indoor_ratio > 0.30 or road_gray_ratio < 0.28:
             return {
                 "is_valid_civic": False,
                 "guardrail_status": "REJECTED_NON_CIVIC",
                 "guardrail_warning": (
-                    f"Optical Sentry Rejected: High color saturation ({cv_metrics['high_saturation_pct']}%) / "
-                    f"low asphalt road coverage ({cv_metrics['road_surface_pct']}%). "
-                    "Packaged items, wrappers, or indoor objects are blocked—capture outdoor road infrastructure."
+                    f"Optical Sentry Rejected: Indoor/packaged scene detected "
+                    f"(indoor_surface={cv_metrics['warm_indoor_pct']}%, saturation={cv_metrics['high_saturation_pct']}%, road_asphalt={cv_metrics['road_surface_pct']}%). "
+                    "Rooms, tiles, and snack wrappers are blocked."
                 ),
-                "detected_category": "Non-Civic / Packaged or Indoor Item",
+                "detected_category": "Non-Civic / Indoor or Packaged Item",
                 "confidence": 0.15,
-                "detected_objects": [{"label": "non_road_high_saturation_object", "confidence": round(max(high_sat_ratio, 0.72), 2), "box": [0.2, 0.2, 0.8, 0.8]}],
+                "detected_objects": [{"label": "non_road_indoor_object", "confidence": 0.85, "box": [0.2, 0.2, 0.8, 0.8]}],
                 "image_properties": cv_metrics
             }
 
-        # Classify verified outdoor infrastructure by real structural & lighting signals
         cv_metrics["is_outdoor_infrastructure"] = True
-        if dark_ratio > 0.45 and edge_density < 0.08:
-            detected_category = "Broken streetlights"
-        elif edge_density >= 0.065:
+        if edge_density >= 0.055:
             detected_category = "Potholes"
-        elif road_gray_ratio >= 0.45 and edge_density < 0.045:
+        elif road_gray_ratio >= 0.45 and edge_density < 0.04:
             detected_category = "Water leakage"
         else:
             detected_category = "Potholes"
