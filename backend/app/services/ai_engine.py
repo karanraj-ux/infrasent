@@ -275,13 +275,15 @@ class AIEngine:
                         vlm_text = gr.json()["candidates"][0]["content"]["parts"][0]["text"]
                 elif openrouter_key:
                     or_url = "https://openrouter.ai/api/v1/chat/completions"
-                    or_body = {
-                        "model": "google/gemini-2.0-flash-001",
-                        "messages": [{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}}]}]
-                    }
-                    orr = httpx.post(or_url, json=or_body, headers={"Authorization": f"Bearer {openrouter_key}"}, timeout=12.0)
-                    if orr.status_code == 200:
-                        vlm_text = orr.json()["choices"][0]["message"]["content"]
+                    for or_model in ["google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free"]:
+                        or_body = {
+                            "model": or_model,
+                            "messages": [{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}}]}]
+                        }
+                        orr = httpx.post(or_url, json=or_body, headers={"Authorization": f"Bearer {openrouter_key}"}, timeout=15.0)
+                        if orr.status_code == 200:
+                            vlm_text = orr.json()["choices"][0]["message"]["content"]
+                            break
 
                 if "{" in vlm_text:
                     parsed = json.loads(vlm_text[vlm_text.find("{"):vlm_text.rfind("}") + 1])
