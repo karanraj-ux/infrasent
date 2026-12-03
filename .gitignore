@@ -1,0 +1,29 @@
+# Dependencies & Build
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vercel/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+venv/
+.env
+
+# Large binary / runtime artifacts
+backend/yolov8n.pt
+backend/uploads/audit_viz_*.jpg
+backend/uploads/proof_*.jpg
+backend/uploads/temp_*.png
+backend/uploads/temp_*.jpg
+backend/uploads/repaired_*.jpg
+backend/uploads/ambig_*.jpg
+backend/uploads/sim_*.jpg
+backend/uploads/portal_*.jpg
+
+# Decks & Scratch assets
+slides_png/
+*.pptx
+*.pdf

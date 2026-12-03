@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:16-alpine
+    container_name: civicai_db
+    restart: always
+    environment:
+      POSTGRES_DB: civicai
+      POSTGRES_USER: civicai_user
+      POSTGRES_PASSWORD: civicai_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U civicai_user -d civicai"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # FastAPI Backend & AI Services
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: civicai_backend
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://civicai_user:civicai_password@db:5432/civicai
+      - SECRET_KEY=civicai-production-super-secret-key-999
+    volumes:
+      - ./backend/uploads:/app/uploads
+    ports:
+      - "8000:8000"
+
+  # React Frontend with Nginx
+  frontend:
+    build:
+      context: .
+      dockerfile: ./frontend/Dockerfile
+    container_name: civicai_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  postgres_data:
